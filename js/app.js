@@ -105,6 +105,7 @@ class Pagina {
     }
   }
   medir() {
+    this.fundo = Math.max(this.fundo || 0, window.scrollY);
     if (!this.fio) return;
     const d = document.documentElement, t = d.scrollHeight - window.innerHeight;
     const p = t > 0 ? Math.min(1, window.scrollY / t) : 0;
@@ -114,7 +115,7 @@ class Pagina {
   desmontar() {
     if (this.olho) this.olho.disconnect();
     this.olho = null;
-    this.cenas.forEach((c) => c.vivas.forEach((a) => a.cancel()));
+    this.cenas.forEach((c) => { clearTimeout(c.prazo); c.vivas.forEach((a) => a.cancel()); });
     this.cenas = [];
   }
   animar() {
@@ -148,7 +149,7 @@ class Pagina {
 
     q('section h2').forEach((h) => {
       const p = h.nextElementSibling;
-      cena(h, [estica(h, 0, 700)].concat(p ? [sobe(p, 180)] : []));
+      cena(h.parentElement, [estica(h, 0, 700)].concat(p ? [sobe(p, 180)] : []));
     });
     q('#treino > div > div:nth-child(2) > *').forEach((c, i) => {
       const f = c.children[1];
@@ -183,13 +184,15 @@ class Pagina {
     });
     q('#faixas svg[viewBox="0 0 320 48"]').forEach((v) => {
       const g = q('rect', v).filter((e) => { const w = Number(e.getAttribute('width')); return w > 5 && w < 9; });
-      cena(v, [estica(v, 0, 480)].concat(g.map((e, i) => [e, [{ transform: 'scaleY(0)' }, { transform: 'none' }], 260, 380 + i * 55, PULA, { transformBox: 'fill-box', transformOrigin: '50% 0' }])));
+      cena(v.parentElement, [estica(v, 0, 480)].concat(g.map((e, i) => [e, [{ transform: 'scaleY(0)' }, { transform: 'none' }], 260, 380 + i * 55, PULA, { transformBox: 'fill-box', transformOrigin: '50% 0' }])));
     });
     const C = q('#contato')[0], zap = q('.bt', C)[0];
     cena(zap, [pop(zap, 160)]);
     q(':scope > div > div:nth-child(2) > *', C).forEach((c, i) => cena(c, [sobe(c, i * 90)]));
 
+    const tocar = (c) => { if (c.fase !== 'pronta') return; clearTimeout(c.prazo); c.fase = 'foi'; c.vivas.forEach((a) => a.play()); };
     const armar = (c) => {
+      c.prazo = setTimeout(() => tocar(c), 500);
       c.fase = 'pronta';
       c.vivas = c.pecas.map((p) => {
         const a = p[0].animate(p[5] ? p[1].map((k) => Object.assign({}, k, p[5])) : p[1], { duration: p[2], delay: p[3], easing: 'linear', fill: 'backwards' });
@@ -199,12 +202,15 @@ class Pagina {
       });
     };
     this.olho = new IntersectionObserver((es) => es.forEach((e) => {
-      const c = this.cenas.find((x) => x.el === e.target);
-      if (!c) return;
-      if (e.isIntersecting) {
-        if (c.fase === 'fora') armar(c);
-        if (c.fase === 'pronta' && (e.intersectionRatio >= .2 || e.intersectionRect.height > 260)) { c.fase = 'foi'; c.vivas.forEach((a) => a.play()); }
-      } else if (c.fase === 'foi') { c.vivas.forEach((a) => a.cancel()); c.vivas = []; c.fase = 'fora'; }
+      const grupo = this.cenas.filter((x) => x.el === e.target);
+      grupo.forEach((c) => {
+        if (e.isIntersecting) {
+          if (c.fase === 'fora' && (e.boundingClientRect.top < -2 || window.scrollY < (this.fundo || 0) - 4)) c.fase = 'foi';
+          if (c.fase === 'fora') armar(c);
+          if (c.fase === 'pronta' && (e.intersectionRatio >= .2 || e.intersectionRect.height > 260)) tocar(c);
+        }
+      });
+      if (this.olho && grupo.every((c) => c.fase === 'foi')) this.olho.unobserve(e.target);
     }), { threshold: [0, .1, .2, .3] });
     this.cenas.forEach((c) => this.olho.observe(c.el));
   }
